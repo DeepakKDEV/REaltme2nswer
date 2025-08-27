@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Speak2Answer</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Roboto', sans-serif; }
+        body {
+            display: flex; justify-content: center; align-items: center;
+            height: 100vh; background: linear-gradient(135deg, #667eea, #764ba2); color: #fff;
+        }
+        .container {
+            background: rgba(255,255,255,0.05); backdrop-filter: blur(15px);
+            padding: 50px; border-radius: 25px; box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+            max-width: 500px; width: 100%; text-align: center; border: 1px solid rgba(255,255,255,0.2);
+        }
+        h1 { font-size: 2.2em; margin-bottom: 30px; text-shadow: 0 2px 10px rgba(0,0,0,0.3); }
+        #start-btn {
+            background: radial-gradient(circle at top left, #ff6ec7, #7873f5);
+            color: #fff; border: none; padding: 20px 40px; font-size: 1.2em;
+            border-radius: 50px; cursor: pointer; transition: all 0.4s ease; box-shadow: 0 5px 20px rgba(0,0,0,0.2);
+        }
+        #start-btn:hover { transform: scale(1.1); box-shadow: 0 8px 25px rgba(0,0,0,0.3); }
+        .result {
+            background: rgba(255,255,255,0.1); padding: 20px; margin: 15px 0;
+            border-radius: 20px; backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.2);
+            text-align: left; font-size: 1.1em; position: relative; overflow-y: auto; max-height: 150px;
+        }
+        .label { font-weight: 700; margin-bottom: 8px; display: block; color: #ffeb3b; }
+        #manual-query { width: 75%; padding:10px; border-radius:10px; border:none; }
+        #send-btn { padding:10px 20px; margin-left:5px; border-radius:10px; cursor:pointer; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Speak2Answer 🎙️</h1>
+    <button id="start-btn">Start Recording</button>
+
+    <div class="result">
+        <span class="label">Your Query:</span>
+        <span id="query-text">...</span>
+    </div>
+
+    <div class="result">
+        <span class="label">Answer:</span>
+        <span id="answer-text">...</span>
+    </div>
+
+    <div id="fallback-container" style="margin-top:15px; display:none;">
+        <input type="text" id="manual-query" placeholder="Type your question...">
+        <button id="send-btn">Send</button>
+    </div>
+</div>
+
+<script>
+    const startBtn = document.getElementById('start-btn');
+    const queryText = document.getElementById('query-text');
+    const answerText = document.getElementById('answer-text');
+    const fallbackContainer = document.getElementById('fallback-container');
+    const manualQuery = document.getElementById('manual-query');
+    const sendBtn = document.getElementById('send-btn');
+
+    // WebSocket setup
+    const socket = new WebSocket("ws://localhost:8080/ws/voice");
+    socket.onopen = () => console.log("WebSocket connected");
+    socket.onmessage = (event) => {
+        answerText.textContent += event.data;
+        answerText.scrollTop = answerText.scrollHeight;
+    };
+    socket.onerror = (err) => console.error("WebSocket error:", err);
+
+    // Speech Recognition setup
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let recognition = null;
+
+    if(!SpeechRecognition) {
+        alert("Your browser does not support Speech Recognition. Use Chrome.");
+        fallbackContainer.style.display = 'block';
+    } else {
+        recognition = new SpeechRecognition();
+        recognition.lang = 'en-US';
+        recognition.interimResults = false;
+        recognition.continuous = false;
+
+        recognition.onresult = function(event) {
+            const transcript = event.results[0][0].transcript.trim();
+            console.log("Transcript:", transcript);
+            queryText.textContent = transcript;
+            answerText.textContent = "";
+            startBtn.textContent = "Start Recording";
+
+            if(socket.readyState === WebSocket.OPEN) socket.send(transcript);
+
+            fetch(`http://localhost:8080/voice-assistant/ask?query=${encodeURIComponent(transcript)}`)
+                .then(res => res.json())
+                .then(data => console.log("REST API answer:", data.answer))
+                .catch(err => console.error(err));
+        };
+
+        recognition.onerror = (event) => {
+            console.error("Speech recognition error:", event.error);
+            answerText.textContent = "Speech recognition failed. Try again.";
+            startBtn.textContent = "Start Recording";
+            fallbackContainer.style.display = 'block';
+        };
+
+        recognition.onend = function() {
+            startBtn.textContent = "Start Recording";
+        };
+    }
+
+    // Start button
+    startBtn.addEventListener('click', () => {
+        answerText.textContent = "";
+        queryText.textContent = "...";
+        if(recognition) recognition.start();
+        startBtn.textContent = "Listening... 🎧";
+    });
+
+    // Manual fallback send button
+    sendBtn.addEventListener('click', () => {
+        const text = manualQuery.value.trim();
+        if(!text) return;
+        queryText.textContent = text;
+        answerText.textContent = "";
+        manualQuery.value = "";
+
+        if(socket.readyState === WebSocket.OPEN) socket.send(text);
+
+        fetch(`http://localhost:8080/voice-assistant/ask?query=${encodeURIComponent(text)}`)
+            .then(res => res.json())
+            .then(data => console.log("REST API answer:", data.answer))
+            .catch(err => console.error(err));
+    });
+</script>
+</body>
+</html>
