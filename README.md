@@ -1,10 +1,10 @@
 # Speak@Answer – Real-Time Voice Answer System 🎙️💬
 
-![Project Screenshot](Screenshot_2.png)
+![Project Screenshot](Screenshot_2.png) 
 
 **Speak@Answer** is a real-time voice answering system. Users speak their query on the frontend, the backend fetches data from a third-party website using **JSoup**, and the response is sent back instantly to the frontend.  
 
-**Special Feature:** If the voice input is not working, users can **type their query manually** and still get real-time answers.
+**Special Feature:** If the voice - input is not working, users can **type their query manually** and still get real-time answers.
 
 ---
 
